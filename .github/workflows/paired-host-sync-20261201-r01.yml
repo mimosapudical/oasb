@@ -1,0 +1,36 @@
+name: Paired host sync validation r01
+on:
+  push:
+    branches: [validation/paired-host-sync-20261201-r01]
+permissions:
+  contents: read
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 197386e080b6ee8f7ff9985f381d9435e5a143a2
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Verify the review commit
+        run: |
+          test "$(git rev-parse HEAD)" = 197386e080b6ee8f7ff9985f381d9435e5a143a2
+          test "$(git rev-parse HEAD^2)" = 373804a9781be108769a3bdb8f7a03395ef31165
+          git diff --check HEAD^2 HEAD
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run typecheck:tests
+      - name: Run the scenario under the two control adapters
+        run: node --test --test-name-pattern=AT-NET-002 scripts/adapter-gating.test.mjs
+      - name: Run the network family and reference adapter observations
+        run: npx vitest run src/atomic/network src/harness/arp-observations.test.ts
+      - name: Check a fresh clone including the full suite, counts and package
+        run: npm run smoke
